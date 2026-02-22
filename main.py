@@ -24,6 +24,7 @@ from app.services.conversation_service import ConversationService
 from app.services.embedding_service import EmbeddingService
 from app.services.gemini_embedding_service import GeminiEmbeddingService
 from app.services.llm_service import LLMService
+from app.services.mock_llm_service import MockLLMService
 from app.services.pdf_service import PDFService
 from app.services.superagent_service import SuperAgentService
 from app.services.tool_executor import ToolExecutor
@@ -66,6 +67,12 @@ async def lifespan(app: FastAPI):
     """Startup / shutdown lifecycle hook."""
 
     logger.info("🚀 Starting SuperAgent backend…")
+    
+    # Show which LLM is being used
+    if isinstance(llm_service, MockLLMService):
+        logger.warning("⚠️  Using MOCK LLM for development (no API calls)")
+    else:
+        logger.info(f"🤖 Using LLM: {settings.LLM_MODEL}")
 
     # Initialise active services
     await conversation_service.initialize()
@@ -122,13 +129,23 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# CORS — allow all origins during development
+# CORS — allow all origins during development, restrict in production
+cors_origins = (
+    ["*"] if settings.DEBUG else [
+        "http://localhost:3000",
+        "http://localhost:3001",
+        # Add your production domain here
+    ]
+)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Content-Length", "Content-Range"],
+    max_age=600,  # 10 minutes
 )
 
 # ── Register routers ──
